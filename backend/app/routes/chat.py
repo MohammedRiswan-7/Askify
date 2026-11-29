@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services.cohere_service import generate_response, stream_response
-from app.dependencies.auth import get_current_user
+from app.dependencies.auth import get_current_user_or_guest
 from app.database import get_db, SessionLocal
 from app.models.user import User
 from app.models.conversation import Conversation
@@ -116,7 +116,7 @@ def prepare_image_data(request: ChatRequest) -> list[dict]:
 async def chat(
     request: ChatRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user_or_guest)
 ):
     messages = [
         message.model_dump()
@@ -191,7 +191,7 @@ async def chat(
 @router.post("/chat/stream")
 async def chat_stream(
     request: ChatRequest,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user_or_guest)
 ):
     messages = [
         message.model_dump()

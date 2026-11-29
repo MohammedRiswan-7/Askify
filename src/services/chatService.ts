@@ -11,6 +11,18 @@ import { authService } from './authService';
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '')
   .trim()
   .replace(/\/+$/, '');
+function getGuestId(): string {
+  const storageKey = 'askify_guest_id';
+
+  let guestId = localStorage.getItem(storageKey);
+
+  if (!guestId) {
+    guestId = crypto.randomUUID();
+    localStorage.setItem(storageKey, guestId);
+  }
+
+  return guestId;
+}
 
 export interface SendMessagePayload {
   conversationId: string;
@@ -141,18 +153,17 @@ export const chatService = {
       );
     }
 
+    // JWT is optional in temporary Guest Mode.
+    // Logged-in users continue using their existing token.
     const token = authService.getToken();
-
-    if (!token) {
-      throw new Error('Please log in to continue using Askify AI.');
-    }
 
     const response = await fetch(`${API_BASE_URL}/api/chat/stream`, {
       method: 'POST',
 
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+      headers: {'Content-Type': 'application/json',
+  ...(token
+    ? { Authorization: `Bearer ${token}` }
+    : { 'X-Guest-ID': getGuestId() }),
       },
 
       signal: payload.signal,

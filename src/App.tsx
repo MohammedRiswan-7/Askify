@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+
 import { ChatHeader } from './components/ChatHeader';
 import { ChatInput } from './components/ChatInput';
 import { ChatMessages } from './components/ChatMessages';
@@ -6,11 +14,10 @@ import { SettingsLayout } from './components/SettingsLayout';
 import { Sidebar } from './components/Sidebar';
 import { VoiceModal } from './components/VoiceModal';
 import { WelcomeScreen } from './components/WelcomeScreen';
+
 import { chatService } from './services/chatService';
 import { conversationService } from './services/conversationService';
 import { fileUploadService } from './services/fileUploadService';
-import AuthScreen from './components/AuthScreen';
-import { authService, type AuthUser } from './services/authService';
 
 import type {
   AppSettings,
@@ -22,28 +29,38 @@ import type {
   SettingsTab,
   UploadedDocument,
 } from './types/chat';
+
 import { deriveConversationTitle, generateId } from './utils/formatters';
 
-export function App() {
-  // Restore the signed-in user when the app is refreshed.
-  const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => {
-    const token = authService.getToken();
-    const user = authService.getUser();
-    return token && user ? user : null;
-  });
+// Temporary guest identity.
+// Authentication will be integrated later using Supabase Auth.
+const GUEST_USER = {
+  id: 'guest',
+  full_name: 'Guest User',
+  email: 'Guest Mode',
+};
 
+export function App() {
   const [conversations, setConversations] = useState<Conversation[]>(() =>
     conversationService.loadConversations()
   );
-  const [activeConversationId, setActiveConversationId] = useState<string | null>(() => {
-    const saved = conversationService.loadActiveConversationId();
-    const loaded = conversationService.loadConversations();
-    if (saved && loaded.some((c) => c.id === saved)) return saved;
-    return loaded[0]?.id ?? null;
-  });
+
+  const [activeConversationId, setActiveConversationId] =
+    useState<string | null>(() => {
+      const saved = conversationService.loadActiveConversationId();
+      const loaded = conversationService.loadConversations();
+
+      if (saved && loaded.some((c) => c.id === saved)) {
+        return saved;
+      }
+
+      return loaded[0]?.id ?? null;
+    });
+
   const [settings, setSettings] = useState<AppSettings>(() =>
     conversationService.loadSettings()
   );
+
   const [documents, setDocuments] = useState<UploadedDocument[]>(() =>
     fileUploadService.loadDocuments()
   );
@@ -56,7 +73,9 @@ export function App() {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   const [isThinking, setIsThinking] = useState(false);
-  const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
+  const [streamingMessageId, setStreamingMessageId] =
+    useState<string | null>(null);
+
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
@@ -66,38 +85,46 @@ export function App() {
   const docTimersRef = useRef<Map<string, () => void>>(new Map());
 
   const activeConversation = useMemo(
-    () => conversations.find((c) => c.id === activeConversationId) ?? null,
+    () =>
+      conversations.find((c) => c.id === activeConversationId) ?? null,
     [conversations, activeConversationId]
   );
 
   const isBackendConfigured = chatService.isBackendConfigured(settings);
 
-  // Sync theme to document root
+  // Sync theme
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', settings.general.theme);
+    document.documentElement.setAttribute(
+      'data-theme',
+      settings.general.theme
+    );
   }, [settings.general.theme]);
 
-  // Persist state to localStorage
+  // Persist conversations
   useEffect(() => {
     conversationService.saveConversations(conversations);
   }, [conversations]);
 
+  // Persist active conversation
   useEffect(() => {
     conversationService.saveActiveConversationId(activeConversationId);
   }, [activeConversationId]);
 
+  // Persist settings
   useEffect(() => {
     conversationService.saveSettings(settings);
   }, [settings]);
 
+  // Persist uploaded documents
   useEffect(() => {
     fileUploadService.saveDocuments(documents);
   }, [documents]);
 
-  // Cleanup active timers & generation on unmount
+  // Cleanup
   useEffect(() => {
     return () => {
       abortControllerRef.current?.abort();
+
       docTimersRef.current.forEach((cancel) => cancel());
       docTimersRef.current.clear();
     };
@@ -106,18 +133,14 @@ export function App() {
   const handleStopGenerating = useCallback(() => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
+
     setIsThinking(false);
     setStreamingMessageId(null);
   }, []);
 
-  const handleLogout = useCallback(() => {
-    handleStopGenerating();
-    authService.logout();
-    setCurrentUser(null);
-  }, [handleStopGenerating]);
-
   const handleNewChat = useCallback(() => {
     handleStopGenerating();
+
     setActiveConversationId(null);
     setInput('');
     setAttachments([]);
@@ -127,26 +150,35 @@ export function App() {
   const handleSelectConversation = useCallback(
     (id: string) => {
       if (id === activeConversationId) return;
+
       handleStopGenerating();
       setActiveConversationId(id);
     },
     [activeConversationId, handleStopGenerating]
   );
 
-  const handleRenameConversation = useCallback((id: string, title: string) => {
-    setConversations((prev) => conversationService.renameConversation(prev, id, title));
-  }, []);
+  const handleRenameConversation = useCallback(
+    (id: string, title: string) => {
+      setConversations((prev) =>
+        conversationService.renameConversation(prev, id, title)
+      );
+    },
+    []
+  );
 
   const handleDeleteConversation = useCallback(
     (id: string) => {
       if (id === activeConversationId) {
         handleStopGenerating();
       }
+
       setConversations((prev) => {
         const next = conversationService.deleteConversation(prev, id);
+
         if (activeConversationId === id) {
           setActiveConversationId(next[0]?.id ?? null);
         }
+
         return next;
       });
     },
@@ -155,11 +187,14 @@ export function App() {
 
   const handleClearAllConversations = useCallback(() => {
     handleStopGenerating();
+
     conversationService.clearAllConversations();
+
     setConversations([]);
     setActiveConversationId(null);
   }, [handleStopGenerating]);
 
+  // AI response generation and streaming
   const runAssistantGeneration = useCallback(
     async (
       conversationId: string,
@@ -186,11 +221,14 @@ export function App() {
           images: msgImages,
           settings,
           signal: controller.signal,
+
           onToken: (partialContent) => {
             if (!hasInsertedAssistant) {
               hasInsertedAssistant = true;
+
               setIsThinking(false);
               setStreamingMessageId(assistantId);
+
               const initialAssistantMsg: ChatMessage = {
                 id: assistantId,
                 role: 'assistant',
@@ -198,12 +236,16 @@ export function App() {
                 createdAt: Date.now(),
                 feedback: null,
               };
+
               setConversations((prev) =>
                 prev.map((c) =>
                   c.id === conversationId
                     ? {
                         ...c,
-                        messages: [...c.messages, initialAssistantMsg],
+                        messages: [
+                          ...c.messages,
+                          initialAssistantMsg,
+                        ],
                         updatedAt: Date.now(),
                       }
                     : c
@@ -216,7 +258,9 @@ export function App() {
                     ? {
                         ...c,
                         messages: c.messages.map((m) =>
-                          m.id === assistantId ? { ...m, content: partialContent } : m
+                          m.id === assistantId
+                            ? { ...m, content: partialContent }
+                            : m
                         ),
                         updatedAt: Date.now(),
                       }
@@ -239,10 +283,15 @@ export function App() {
             feedback: null,
             isPreviewResponse: result.isPreviewResponse,
           };
+
           setConversations((prev) =>
             prev.map((c) =>
               c.id === conversationId
-                ? { ...c, messages: [...c.messages, finalMsg], updatedAt: Date.now() }
+                ? {
+                    ...c,
+                    messages: [...c.messages, finalMsg],
+                    updatedAt: Date.now(),
+                  }
                 : c
             )
           );
@@ -291,7 +340,9 @@ export function App() {
               ? {
                   ...c,
                   messages: hasInsertedAssistant
-                    ? c.messages.map((m) => (m.id === assistantId ? errorMsg : m))
+                    ? c.messages.map((m) =>
+                        m.id === assistantId ? errorMsg : m
+                      )
                     : [...c.messages, errorMsg],
                   updatedAt: Date.now(),
                 }
@@ -307,16 +358,20 @@ export function App() {
     [settings]
   );
 
+  // Send user message
   const handleSend = useCallback(
     async (overridePrompt?: string) => {
       const text = (overridePrompt ?? input).trim();
+
       const outgoingAttachments = overridePrompt ? [] : attachments;
       const outgoingImages = overridePrompt ? [] : images;
 
       if (
         isThinking ||
         streamingMessageId ||
-        (!text && outgoingAttachments.length === 0 && outgoingImages.length === 0)
+        (!text &&
+          outgoingAttachments.length === 0 &&
+          outgoingImages.length === 0)
       ) {
         return;
       }
@@ -332,7 +387,10 @@ export function App() {
         role: 'user',
         content: text,
         createdAt: Date.now(),
-        attachments: outgoingAttachments.length > 0 ? outgoingAttachments : undefined,
+        attachments:
+          outgoingAttachments.length > 0
+            ? outgoingAttachments
+            : undefined,
         images: outgoingImages.length > 0 ? outgoingImages : undefined,
       };
 
@@ -341,22 +399,36 @@ export function App() {
 
       if (!targetId) {
         const created = conversationService.createConversation(titleSeed);
+
         created.messages = [userMessage];
+
         targetId = created.id;
         nextHistory = [userMessage];
+
         setConversations((prev) => [created, ...prev]);
         setActiveConversationId(created.id);
       } else {
         const existing = conversations.find((c) => c.id === targetId);
-        nextHistory = [...(existing?.messages ?? []), userMessage];
+
+        nextHistory = [
+          ...(existing?.messages ?? []),
+          userMessage,
+        ];
+
         setConversations((prev) =>
           prev
             .map((c) => {
               if (c.id !== targetId) return c;
-              const shouldRetitle = c.messages.length === 0 && c.title === 'New conversation';
+
+              const shouldRetitle =
+                c.messages.length === 0 &&
+                c.title === 'New conversation';
+
               return {
                 ...c,
-                title: shouldRetitle ? deriveConversationTitle(titleSeed) : c.title,
+                title: shouldRetitle
+                  ? deriveConversationTitle(titleSeed)
+                  : c.title,
                 messages: [...c.messages, userMessage],
                 updatedAt: Date.now(),
               };
@@ -391,27 +463,42 @@ export function App() {
     ]
   );
 
+  // Regenerate assistant response
   const handleRegenerate = useCallback(
     async (assistantMessageId: string) => {
-      if (!activeConversation || isThinking || streamingMessageId) return;
+      if (!activeConversation || isThinking || streamingMessageId) {
+        return;
+      }
 
-      const idx = activeConversation.messages.findIndex((m) => m.id === assistantMessageId);
+      const idx = activeConversation.messages.findIndex(
+        (m) => m.id === assistantMessageId
+      );
+
       if (idx === -1) return;
 
-      // Find the user message preceding this assistant response
       let userMsgIndex = idx - 1;
-      while (userMsgIndex >= 0 && activeConversation.messages[userMsgIndex].role !== 'user') {
-        userMsgIndex -= 1;
+
+      while (
+        userMsgIndex >= 0 &&
+        activeConversation.messages[userMsgIndex].role !== 'user'
+      ) {
+        userMsgIndex--;
       }
+
       if (userMsgIndex < 0) return;
 
       const userMsg = activeConversation.messages[userMsgIndex];
+
       const truncatedHistory = activeConversation.messages.slice(0, idx);
 
       setConversations((prev) =>
         prev.map((c) =>
           c.id === activeConversation.id
-            ? { ...c, messages: truncatedHistory, updatedAt: Date.now() }
+            ? {
+                ...c,
+                messages: truncatedHistory,
+                updatedAt: Date.now(),
+              }
             : c
         )
       );
@@ -424,19 +511,28 @@ export function App() {
         userMsg.images
       );
     },
-    [activeConversation, isThinking, runAssistantGeneration, streamingMessageId]
+    [
+      activeConversation,
+      isThinking,
+      runAssistantGeneration,
+      streamingMessageId,
+    ]
   );
 
+  // Message feedback
   const handleFeedback = useCallback(
     (messageId: string, feedback: FeedbackState) => {
       if (!activeConversationId) return;
+
       setConversations((prev) =>
         prev.map((c) =>
           c.id === activeConversationId
             ? {
                 ...c,
                 messages: c.messages.map((m) =>
-                  m.id === messageId ? { ...m, feedback } : m
+                  m.id === messageId
+                    ? { ...m, feedback }
+                    : m
                 ),
               }
             : c
@@ -446,34 +542,51 @@ export function App() {
     [activeConversationId]
   );
 
+  // Document uploads
   const handleAddDocuments = useCallback((files: File[]) => {
-    const newEntries = files.map((file) => fileUploadService.createDocumentEntry(file));
+    const newEntries = files.map((file) =>
+      fileUploadService.createDocumentEntry(file)
+    );
+
     setDocuments((prev) => [...newEntries, ...prev]);
 
     for (const entry of newEntries) {
-      const cancel = fileUploadService.stageDocumentLocally(entry.id, (id, progress, done) => {
-        setDocuments((prev) =>
-          prev.map((doc) =>
-            doc.id === id
-              ? { ...doc, progress, status: done ? 'staged' : 'staging' }
-              : doc
-          )
-        );
-        if (done) {
-          docTimersRef.current.delete(id);
+      const cancel = fileUploadService.stageDocumentLocally(
+        entry.id,
+        (id, progress, done) => {
+          setDocuments((prev) =>
+            prev.map((doc) =>
+              doc.id === id
+                ? {
+                    ...doc,
+                    progress,
+                    status: done ? 'staged' : 'staging',
+                  }
+                : doc
+            )
+          );
+
+          if (done) {
+            docTimersRef.current.delete(id);
+          }
         }
-      });
+      );
+
       docTimersRef.current.set(entry.id, cancel);
     }
   }, []);
 
   const handleRemoveDocument = useCallback((id: string) => {
     const cancel = docTimersRef.current.get(id);
+
     if (cancel) {
       cancel();
       docTimersRef.current.delete(id);
     }
-    setDocuments((prev) => prev.filter((doc) => doc.id !== id));
+
+    setDocuments((prev) =>
+      prev.filter((doc) => doc.id !== id)
+    );
   }, []);
 
   const openSettings = useCallback((tab: SettingsTab = 'general') => {
@@ -484,11 +597,7 @@ export function App() {
   const isGenerating = isThinking || streamingMessageId !== null;
   const messages = activeConversation?.messages ?? [];
 
-  // Keep all hooks above this conditional return to preserve React hook order.
-  if (!currentUser) {
-    return <AuthScreen onAuthenticated={setCurrentUser} />;
-  }
-
+  // Direct guest access: no login screen.
   return (
     <div className="flex h-screen w-full overflow-hidden bg-app-bg text-app-text">
       <Sidebar
@@ -497,7 +606,9 @@ export function App() {
         isDesktopOpen={isDesktopSidebarOpen}
         isMobileOpen={isMobileSidebarOpen}
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
-        onToggleDesktop={() => setIsDesktopSidebarOpen((prev) => !prev)}
+        onToggleDesktop={() =>
+          setIsDesktopSidebarOpen((prev) => !prev)
+        }
         onNewChat={handleNewChat}
         onSelectConversation={handleSelectConversation}
         onRenameConversation={handleRenameConversation}
@@ -511,28 +622,30 @@ export function App() {
           title={activeConversation?.title ?? 'New conversation'}
           isSidebarOpen={isDesktopSidebarOpen}
           isBackendConfigured={isBackendConfigured}
-          onToggleSidebar={() => setIsDesktopSidebarOpen((prev) => !prev)}
-          onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
+          onToggleSidebar={() =>
+            setIsDesktopSidebarOpen((prev) => !prev)
+          }
+          onOpenMobileSidebar={() =>
+            setIsMobileSidebarOpen(true)
+          }
           onNewChat={handleNewChat}
         />
 
+        {/* Guest mode indicator */}
         <div
-          className="flex items-center justify-end gap-3 border-b px-4 py-1.5 text-xs"
-          style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+          className="flex items-center justify-end border-b px-4 py-1.5 text-xs"
+          style={{
+            borderColor: 'var(--border-subtle)',
+            color: 'var(--text-secondary)',
+          }}
         >
-          <span className="truncate">{currentUser.full_name} · {currentUser.email}</span>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="rounded-md px-2.5 py-1.5 font-medium transition-colors"
-            style={{ color: 'var(--text-primary)' }}
-          >
-            Sign out
-          </button>
+          <span>{GUEST_USER.full_name} · Temporary Guest Mode</span>
         </div>
 
         {messages.length === 0 && !isThinking ? (
-          <WelcomeScreen onSelectPrompt={(prompt) => void handleSend(prompt)} />
+          <WelcomeScreen
+            onSelectPrompt={(prompt) => void handleSend(prompt)}
+          />
         ) : (
           <ChatMessages
             messages={messages}
@@ -551,17 +664,30 @@ export function App() {
           onChange={setInput}
           attachments={attachments}
           images={images}
-          onAddAttachments={(files) => setAttachments((prev) => [...prev, ...files])}
-          onRemoveAttachment={(id) =>
-            setAttachments((prev) => prev.filter((item) => item.id !== id))
+          onAddAttachments={(files) =>
+            setAttachments((prev) => [...prev, ...files])
           }
-          onAddImages={(imgs) => setImages((prev) => [...prev, ...imgs])}
-          onRemoveImage={(id) => setImages((prev) => prev.filter((item) => item.id !== id))}
+          onRemoveAttachment={(id) =>
+            setAttachments((prev) =>
+              prev.filter((item) => item.id !== id)
+            )
+          }
+          onAddImages={(imgs) =>
+            setImages((prev) => [...prev, ...imgs])
+          }
+          onRemoveImage={(id) =>
+            setImages((prev) =>
+              prev.filter((item) => item.id !== id)
+            )
+          }
           onToggleAnalyzeImage={(id) =>
             setImages((prev) =>
               prev.map((img) =>
                 img.id === id
-                  ? { ...img, analyzeRequested: !img.analyzeRequested }
+                  ? {
+                      ...img,
+                      analyzeRequested: !img.analyzeRequested,
+                    }
                   : img
               )
             )
@@ -578,7 +704,9 @@ export function App() {
         isOpen={isVoiceModalOpen}
         onClose={() => setIsVoiceModalOpen(false)}
         onUseTranscript={(transcript) =>
-          setInput((prev) => (prev ? `${prev} ${transcript}` : transcript))
+          setInput((prev) =>
+            prev ? `${prev} ${transcript}` : transcript
+          )
         }
       />
 
@@ -591,13 +719,19 @@ export function App() {
         onUpdateGeneral={(patch) =>
           setSettings((prev) => ({
             ...prev,
-            general: { ...prev.general, ...patch },
+            general: {
+              ...prev.general,
+              ...patch,
+            },
           }))
         }
         onUpdatePersonalization={(patch) =>
           setSettings((prev) => ({
             ...prev,
-            personalization: { ...prev.personalization, ...patch },
+            personalization: {
+              ...prev.personalization,
+              ...patch,
+            },
           }))
         }
         conversationCount={conversations.length}
